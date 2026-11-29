@@ -78,6 +78,11 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                     <span>المستخدمين والاشتراكات</span>
                 </a>
+                <a href="#orders" class="nav-item" onclick="switchTab('orders')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                    <span>الطلبات والتحويلات (سلة)</span>
+                    <span id="navPendingOrdersBadge" class="badge badge-amber hidden" style="margin-right:auto;">0</span>
+                </a>
                 <a href="#audit" class="nav-item" onclick="switchTab('audit')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <span>سجل العمليات والتدقيق</span>
@@ -181,6 +186,17 @@
                                 <span class="stat-detail">أجهزة معتمدة بالعتاد</span>
                             </div>
                         </div>
+
+                        <div class="stat-card glass-card" onclick="switchTab('orders')" style="cursor:pointer;">
+                            <div class="stat-icon-wrap icon-amber">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                            </div>
+                            <div class="stat-info">
+                                <span class="stat-label">طلبات بانتظار الاعتماد</span>
+                                <h3 class="stat-val text-amber" id="metricPendingOrders">0</h3>
+                                <span class="stat-detail">سلة (617127874) والتحويل البنكي</span>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Quick Overview Users Table -->
@@ -230,6 +246,7 @@
                                     <option value="expiring">قريب من الانتهاء</option>
                                     <option value="expired">منتهي</option>
                                     <option value="suspended">موقوف</option>
+                                    <option value="cancelled">ملغى</option>
                                 </select>
                             </div>
 
@@ -273,6 +290,79 @@
                                 </thead>
                                 <tbody id="usersTableBody">
                                     <tr><td colspan="7" class="text-center py-8 text-muted">جارٍ تحميل المستخدمين...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Tab 2B: Orders & Salla Bank Transfers -->
+                <section id="tab-orders" class="dashboard-tab">
+                    <div class="section-card glass-card mb-4" style="margin-bottom:16px;">
+                        <div class="card-header" style="margin-bottom:0;">
+                            <div>
+                                <h3>ربط متجر سلة والتحويلات البنكية</h3>
+                                <p class="text-muted">معرف تطبيق سلة المعتمد: <strong dir="ltr" style="color:var(--primary-cyan);">App ID: 617127874</strong> | نقطة Webhook: <code dir="ltr">POST /api/webhooks/salla</code></p>
+                            </div>
+                            <div style="display:flex; gap:10px;">
+                                <button class="btn btn-primary btn-sm" onclick="openCreateManualOrderModal()">+ تسجيل طلب / حوالة يدوياً</button>
+                                <button class="btn btn-outline btn-sm" onclick="loadOrders()">تحديث الطلبات ⟳</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="controls-card glass-card">
+                        <div class="search-box">
+                            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                            <input type="text" id="orderSearchInput" placeholder="ابحث برقم الطلب، البريد الإلكتروني، رقم الحوالة، أو اسم المحوّل..." oninput="debounceFilterOrders()">
+                        </div>
+
+                        <div class="filter-group">
+                            <div class="select-wrapper">
+                                <label>حالة الطلب:</label>
+                                <select id="filterOrderStatus" onchange="filterOrders()">
+                                    <option value="all">الكل</option>
+                                    <option value="pending_approval">بانتظار اعتماد الدفع</option>
+                                    <option value="approved">معتمد ومفعل</option>
+                                    <option value="rejected">مرفوض</option>
+                                    <option value="cancelled">ملغى</option>
+                                </select>
+                            </div>
+                            <div class="select-wrapper">
+                                <label>المصدر:</label>
+                                <select id="filterOrderSource" onchange="filterOrders()">
+                                    <option value="all">كل المصادر</option>
+                                    <option value="salla">سلة (617127874)</option>
+                                    <option value="bank_transfer">تحويل بنكي مباشر</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="section-card glass-card mt-4">
+                        <div class="card-header">
+                            <div>
+                                <h3>سجل الطلبات وإيصالات الدفع</h3>
+                                <p class="text-muted" id="ordersCountMeta">عرض 0 طلب</p>
+                            </div>
+                        </div>
+
+                        <div class="table-container">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>رقم الطلب</th>
+                                        <th>العميل</th>
+                                        <th>الباقة والمدة</th>
+                                        <th>المصدر / الدفع</th>
+                                        <th>رقم الحوالة / المبلغ</th>
+                                        <th>الحالة</th>
+                                        <th>التاريخ</th>
+                                        <th>الإجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ordersTableBody">
+                                    <tr><td colspan="8" class="text-center py-8 text-muted">جارٍ تحميل الطلبات...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -384,10 +474,12 @@
                         <div>
                             <h4 id="detailStatusTitle">الاشتراك نشط</h4>
                             <p id="detailStatusSubtitle" class="text-muted">ينتهي في: ---</p>
+                            <p id="detailStartSubtitle" class="text-muted" style="font-size:12px;">تاريخ التفعيل: --- | المتبقي: ---</p>
                         </div>
                     </div>
-                    <div class="status-actions">
+                    <div class="status-actions" style="display:flex; gap:8px;">
                         <button type="button" id="btnToggleSuspend" class="btn btn-warning btn-sm" onclick="toggleUserSuspension()">إيقاف الاشتراك مؤقتاً</button>
+                        <button type="button" id="btnCancelSub" class="btn btn-danger btn-sm" onclick="cancelUserSubscription()">إلغاء الاشتراك</button>
                     </div>
                 </div>
 
@@ -427,9 +519,9 @@
                             <div class="extend-btns-row">
                                 <button type="button" class="btn btn-outline btn-sm" onclick="quickExtendDays(3)">+3 أيام</button>
                                 <button type="button" class="btn btn-outline btn-sm" onclick="quickExtendDays(7)">+7 أيام</button>
-                                <button type="button" class="btn btn-outline btn-sm" onclick="quickExtendDays(30)">+شهر</button>
+                                <button type="button" class="btn btn-outline btn-sm" onclick="quickExtendDays(30)">+شهر (30)</button>
                                 <button type="button" class="btn btn-outline btn-sm" onclick="quickExtendDays(90)">+3 أشهر</button>
-                                <button type="button" class="btn btn-outline btn-sm" onclick="quickExtendDays(365)">+سنة</button>
+                                <button type="button" class="btn btn-outline btn-sm" onclick="quickExtendDays(365)">+سنة (365)</button>
                                 <button type="button" class="btn btn-primary btn-sm" onclick="setLifetimePlan()" style="grid-column: span 3; font-weight: 800;">♾️ تحويل لاشتراك دائم (مدى الحياة)</button>
                             </div>
                             <div class="extend-custom-row mt-2">
@@ -441,7 +533,7 @@
 
                     <!-- Column 2: Account & Security & Device Binding -->
                     <div class="detail-col">
-                        <h4 class="col-title">أمان الحساب والجهاز المعتمد</h4>
+                        <h4 class="col-title">أمان الحساب والجهاز المعتمد والصلاحيات</h4>
                         
                         <div class="device-card glass-panel" id="deviceBindingPanel">
                             <div class="device-header">
@@ -454,10 +546,23 @@
                             <div class="device-meta-list" id="deviceMetaList">
                                 <!-- Filled by JS -->
                             </div>
-                            <button type="button" id="btnResetDevice" class="btn btn-warning btn-sm btn-block mt-3" onclick="confirmResetDevice()">إلغاء ربط الجهاز (السماح بجهاز جديد)</button>
+                            <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
+                                <button type="button" id="btnResetDevice" class="btn btn-warning btn-sm btn-block" onclick="confirmResetDevice()">إلغاء ربط الجهاز (السماح بجهاز جديد)</button>
+                                <button type="button" id="btnToggleBlockDevice" class="btn btn-danger btn-sm btn-block" onclick="toggleBlockDevice()">حظر الجهاز المربوط</button>
+                            </div>
                         </div>
 
                         <div class="account-actions-card mt-4">
+                            <label for="editUserRole">صلاحية المستخدم في النظام:</label>
+                            <div style="display:flex; gap:8px; margin-top:6px; margin-bottom:12px;">
+                                <select id="editUserRole" style="flex:1;">
+                                    <option value="customer">عميل (Customer)</option>
+                                    <option value="support">مشرف دعم (Support)</option>
+                                    <option value="admin">مدير النظام (Admin)</option>
+                                </select>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="updateUserRole()">حفظ الصلاحية</button>
+                            </div>
+
                             <label>إدارة كلمة المرور وحساب الدخول:</label>
                             <div class="flex-col gap-2 mt-2">
                                 <button type="button" class="btn btn-secondary btn-sm" onclick="sendPasswordResetLink()">توليد رابط استعادة كلمة المرور</button>
@@ -490,6 +595,92 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalPasswordLink')">تم</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: Order & Receipt Review Modal -->
+    <div id="modalOrderReceipt" class="modal-backdrop hidden">
+        <div class="modal-card glass-card modal-lg">
+            <div class="modal-header">
+                <div>
+                    <h3 id="orderDetailTitle">تفاصيل الطلب وإيصال التحويل</h3>
+                    <span class="user-uid-badge" id="orderDetailIdBadge">ORDER: ---</span>
+                </div>
+                <button class="btn-close" onclick="closeModal('modalOrderReceipt')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="detail-grid">
+                    <div class="detail-col">
+                        <h4 class="col-title">بيانات الطلب والدفع</h4>
+                        <div class="device-meta-list" id="orderMetaList"></div>
+                        <div class="input-group mt-4">
+                            <label for="orderAdminNotes">ملاحظة الاعتماد / سبب الرفض</label>
+                            <textarea id="orderAdminNotes" rows="2" placeholder="أدخل ملاحظة إدارية أو سبب الرفض..."></textarea>
+                        </div>
+                        <div id="orderActionButtons" style="display:flex; gap:10px; margin-top:12px;">
+                            <button type="button" id="btnApproveOrder" class="btn btn-primary btn-sm" onclick="approveSelectedOrder()">✓ اعتماد الدفع وتفعيل الاشتراك</button>
+                            <button type="button" id="btnRejectOrder" class="btn btn-danger btn-sm" onclick="rejectSelectedOrder()">✕ رفض الطلب</button>
+                        </div>
+                    </div>
+                    <div class="detail-col">
+                        <h4 class="col-title">صورة إيصال التحويل البنكي</h4>
+                        <div id="orderReceiptContainer" class="glass-panel" style="padding:12px; text-align:center; min-height:220px; display:flex; align-items:center; justify-content:center;">
+                            <span class="text-muted">لا توجد صورة إيصال مرفقة</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modalOrderReceipt')">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 5: Create Manual Order Modal -->
+    <div id="modalCreateManualOrder" class="modal-backdrop hidden">
+        <div class="modal-card glass-card">
+            <div class="modal-header">
+                <h3>تسجيل طلب سلة / تحويل بنكي يدوي</h3>
+                <button class="btn-close" onclick="closeModal('modalCreateManualOrder')">✕</button>
+            </div>
+            <form id="formCreateManualOrder" onsubmit="submitCreateManualOrder(event)">
+                <div class="modal-body">
+                    <div class="input-group">
+                        <label for="manualOrderEmail">البريد الإلكتروني للعميل</label>
+                        <input type="email" id="manualOrderEmail" required placeholder="customer@domain.com" dir="ltr">
+                    </div>
+                    <div class="input-group">
+                        <label for="manualOrderSource">مصدر الطلب</label>
+                        <select id="manualOrderSource">
+                            <option value="salla">سلة (App ID: 617127874)</option>
+                            <option value="bank_transfer">تحويل بنكي مباشر</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="manualOrderPlan">الباقة</label>
+                        <select id="manualOrderPlan">
+                            <option value="monthly">اشتراك شهري (30 يوماً)</option>
+                            <option value="yearly">اشتراك سنوي (365 يوماً)</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="manualOrderRef">رقم الطلب / مرجع الحوالة</label>
+                        <input type="text" id="manualOrderRef" required placeholder="REF-123456" dir="ltr">
+                    </div>
+                    <div class="input-group">
+                        <label for="manualOrderAmount">المبلغ (ريال)</label>
+                        <input type="number" id="manualOrderAmount" value="49" min="1">
+                    </div>
+                    <div class="input-group" style="display:flex; align-items:center; gap:8px;">
+                        <input type="checkbox" id="manualOrderApproveNow" style="width:auto;">
+                        <label for="manualOrderApproveNow" style="margin:0;">تم تأكيد الدفع — اعتماد وتفعيل الاشتراك فوراً</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('modalCreateManualOrder')">إلغاء</button>
+                    <button type="submit" class="btn btn-primary" id="btnSubmitManualOrder">حفظ الطلب</button>
+                </div>
+            </form>
         </div>
     </div>
 
